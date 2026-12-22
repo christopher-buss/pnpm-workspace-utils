@@ -119,7 +119,7 @@ export function isWorkspacePackageJson(
     return false
 
   const root = resolve(dirname(workspace.filepath))
-  const target = relative(root, normalize(resolve(root, filename)))
+  const target = relative(root, resolve(root, filename))
   if (target === 'package.json')
     return true
 
@@ -134,8 +134,7 @@ export function isWorkspacePackageJson(
 }
 
 function normalizeGlob(root: string, pattern: string): string {
-  const glob = pattern.endsWith('/') ? pattern.slice(0, -1) : pattern
-  return isAbsolute(glob) ? relative(root, glob) : normalize(glob)
+  return isAbsolute(pattern) ? relative(root, pattern) : normalize(pattern)
 }
 
 function toPackageJsonGlob(pattern: string): string {
