@@ -3,11 +3,12 @@ import type { PnpmWorkspaceYamlExtended } from './_read'
 import { posix } from 'node:path'
 import { dirname, isAbsolute, normalize, relative, resolve } from 'pathe'
 import picomatch from 'picomatch'
-import { globSync } from 'tinyglobby'
+import { escapePath, globSync } from 'tinyglobby'
 import { createPnpmWorkspace, findPnpmWorkspace, readPnpmWorkspace } from './_read'
 
 const WORKSPACE_CACHE_TIME = 10_000
 const ESCAPING_BACKSLASHES = /\\(?=[()[\]{}!*+?@|])/g
+const SEPARATOR_BACKSLASHES = /\\(?![()[\]{}!*+?@|])/g
 const PACKAGE_JSON_GLOB_IGNORE = [
   '**/node_modules/**',
   '**/dist/**',
@@ -57,8 +58,12 @@ export function getWorkspacePackageJsonPaths(workspace: PnpmWorkspaceYamlExtende
 
 function getWorkspacePackageJsonGlobs(workspace: PnpmWorkspaceYamlExtended): { include: string[], exclude: string[] } | undefined {
   const packages = workspace.toJSON()?.packages
-  if (packages === undefined)
-    return { include: ['**/package.json'], exclude: PACKAGE_JSON_GLOB_IGNORE }
+  if (packages === undefined) {
+    return {
+      include: ['**/package.json'],
+      exclude: PACKAGE_JSON_GLOB_IGNORE,
+    }
+  }
   if (!Array.isArray(packages))
     return undefined
   return getPackageJsonPatterns(packages)
@@ -153,12 +158,13 @@ function isExcludedPath(target: string, isExcluded: (path: string) => boolean): 
 
 function normalizeGlob(root: string, pattern: string): string {
   return isAbsolute(pattern.replace(ESCAPING_BACKSLASHES, ''))
-    ? posix.relative(root, pattern)
+    ? posix.relative(escapePath(root), pattern)
     : posix.normalize(pattern)
 }
 
 function toPackageJsonGlob(pattern: string): string {
-  return pattern.endsWith('package.json')
-    ? pattern
-    : posix.join(pattern, 'package.json')
+  const normalized = pattern.replace(SEPARATOR_BACKSLASHES, '/')
+  return normalized.endsWith('package.json')
+    ? normalized
+    : posix.join(normalized, 'package.json')
 }

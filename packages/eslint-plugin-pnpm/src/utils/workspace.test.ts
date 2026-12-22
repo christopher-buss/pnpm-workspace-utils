@@ -161,3 +161,39 @@ packages:
   expect(isWorkspacePackageJson('packages/a/package.json', excluded)).toBe(true)
   expect(isWorkspacePackageJson('packages/[a]/package.json', excluded)).toBe(false)
 })
+
+it('relativizes escaped absolute patterns when workspace root contains glob characters', () => {
+  const root = resolve('[workspace]')
+  const workspace = {
+    ...createWorkspace(`
+packages:
+  - '${root.replace('[workspace]', '\\[workspace\\]')}/packages/*'
+  - '!${root.replace('[workspace]', '\\[workspace\\]')}/packages/excluded'
+`),
+    filepath: `${root}/pnpm-workspace.yaml`,
+  }
+
+  expect(isWorkspacePackageJson(`${root}/packages/a/package.json`, workspace)).toBe(true)
+  expect(isWorkspacePackageJson(`${root}/packages/excluded/package.json`, workspace)).toBe(false)
+})
+
+it('normalizes backslash directory separators in patterns without breaking glob escapes', () => {
+  const included = createWorkspace(`
+packages:
+  - 'packages\\a'
+  - 'packages\\b\\package.json'
+`)
+
+  expect(isWorkspacePackageJson('packages/a/package.json', included)).toBe(true)
+  expect(isWorkspacePackageJson('packages/b/package.json', included)).toBe(true)
+  expect(isWorkspacePackageJson('packages/c/package.json', included)).toBe(false)
+
+  const excluded = createWorkspace(`
+packages:
+  - packages/*
+  - '!packages\\excluded'
+`)
+
+  expect(isWorkspacePackageJson('packages/a/package.json', excluded)).toBe(true)
+  expect(isWorkspacePackageJson('packages/excluded/package.json', excluded)).toBe(false)
+})
