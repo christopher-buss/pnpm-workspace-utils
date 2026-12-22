@@ -1,11 +1,13 @@
 import type { RuleContext } from '@typescript-eslint/utils/ts-eslint'
 import type { PnpmWorkspaceYamlExtended } from './_read'
-import { dirname, isAbsolute, join, normalize, relative, resolve } from 'pathe'
+import { posix } from 'node:path'
+import { dirname, isAbsolute, normalize, relative, resolve } from 'pathe'
 import picomatch from 'picomatch'
 import { globSync } from 'tinyglobby'
 import { createPnpmWorkspace, findPnpmWorkspace, readPnpmWorkspace } from './_read'
 
 const WORKSPACE_CACHE_TIME = 10_000
+const ESCAPING_BACKSLASHES = /\\(?=[()[\]{}!*+?@|])/g
 const PACKAGE_JSON_GLOB_IGNORE = [
   '**/node_modules/**',
   '**/dist/**',
@@ -129,16 +131,34 @@ export function isWorkspacePackageJson(
 
   const options = { dot: false, posix: true }
   const exclude = globs.exclude.filter(pattern => pattern[0] !== '!' || pattern[1] === '(')
-  return picomatch(globs.include.map(pattern => normalizeGlob(root, pattern)), options)(target)
-    && !picomatch(exclude.map(pattern => normalizeGlob(root, pattern)), options)(target)
+  const isIncluded = picomatch(globs.include.map(pattern => normalizeGlob(root, pattern)), options)
+  if (!isIncluded(target))
+    return false
+
+  const isExcluded = picomatch(exclude.map(pattern => normalizeGlob(root, pattern)), options)
+  return !isExcludedPath(target, isExcluded)
+}
+
+function isExcludedPath(target: string, isExcluded: (path: string) => boolean): boolean {
+  if (isExcluded(target))
+    return true
+  let slash = target.indexOf('/')
+  while (slash !== -1) {
+    if (isExcluded(target.slice(0, slash)))
+      return true
+    slash = target.indexOf('/', slash + 1)
+  }
+  return false
 }
 
 function normalizeGlob(root: string, pattern: string): string {
-  return isAbsolute(pattern) ? relative(root, pattern) : normalize(pattern)
+  return isAbsolute(pattern.replace(ESCAPING_BACKSLASHES, ''))
+    ? posix.relative(root, pattern)
+    : posix.normalize(pattern)
 }
 
 function toPackageJsonGlob(pattern: string): string {
   return pattern.endsWith('package.json')
     ? pattern
-    : join(pattern, 'package.json')
+    : posix.join(pattern, 'package.json')
 }

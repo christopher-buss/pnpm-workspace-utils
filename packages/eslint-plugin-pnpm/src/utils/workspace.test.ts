@@ -124,3 +124,40 @@ packages:
   expect(isWorkspacePackageJson('packages/eslint-plugin-pnpm/package.json', workspace)).toBe(true)
   expect(isWorkspacePackageJson('examples/demo/package.json', workspace)).toBe(false)
 })
+
+it('excludes ignored ancestor directories even when a dot-directory is matched', () => {
+  const workspace = createWorkspace(`
+packages:
+  - packages/**/.hidden
+`)
+
+  expect(isWorkspacePackageJson('packages/a/src/.hidden/package.json', workspace)).toBe(true)
+  expect(isWorkspacePackageJson('packages/a/dist/.hidden/package.json', workspace)).toBe(false)
+  expect(isWorkspacePackageJson('packages/a/build/.hidden/package.json', workspace)).toBe(false)
+  expect(isWorkspacePackageJson('packages/a/node_modules/.hidden/package.json', workspace)).toBe(false)
+})
+
+it('preserves glob escape sequences in include and exclude patterns', () => {
+  const included = createWorkspace(`
+packages:
+  - 'packages/\\[a\\]/package.json'
+  - 'packages/\\[b\\]'
+  - '\\[c\\]/package.json'
+`)
+
+  expect(isWorkspacePackageJson('packages/[a]/package.json', included)).toBe(true)
+  expect(isWorkspacePackageJson('packages/a/package.json', included)).toBe(false)
+  expect(isWorkspacePackageJson('packages/[b]/package.json', included)).toBe(true)
+  expect(isWorkspacePackageJson('packages/b/package.json', included)).toBe(false)
+  expect(isWorkspacePackageJson('[c]/package.json', included)).toBe(true)
+  expect(isWorkspacePackageJson('c/package.json', included)).toBe(false)
+
+  const excluded = createWorkspace(`
+packages:
+  - packages/*
+  - '!packages/\\[a\\]/package.json'
+`)
+
+  expect(isWorkspacePackageJson('packages/a/package.json', excluded)).toBe(true)
+  expect(isWorkspacePackageJson('packages/[a]/package.json', excluded)).toBe(false)
+})
